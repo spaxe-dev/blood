@@ -40,7 +40,7 @@ pub fn elab_defer_init(env: Env, mut s: State, r: Request, owner: Target, pendin
     let args_cty = infer_args_cty(env, mut s, mut work, ExpectOrigin.Slot { site: at })?
     let result_cty = ty(mut s, blood.TyNode.Named { slot: owner.path.clone(), args: args_cty.clone() }, at)?
     elab_defer_pending(env, mut s, r.ctx.elab, at, result_cty)?
-    v_settle_args(env, mut s, values)?
+    v_settle_args(env, mut s, values, false)?
     let (node, gap) = v_pending_gap(mut s, result_cty, r.expr)?
     s.elab.inits.push(PendingInit { node, origin: r.expr, owner: owner.clone(), variant, args_cty, values: values.clone(), order: order.clone(), field_sites: field_sites.clone(), at, gap, body: s.cur, suppress_patches: s.elab.suppress_patches > 0 })
     node

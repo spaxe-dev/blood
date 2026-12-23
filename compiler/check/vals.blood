@@ -273,6 +273,12 @@ priv fn v_lazy_walk(s: State, n: u32, mut roots: Vec<u32>) -> Vec<u32> {
     out
 }
 
+/// Whether forming lazy value `n` checks an index, so it can trap.
+pub fn v_lazy_indexes(s: State, n: u32) -> bool {
+    let roots: Vec<u32> = []
+    v_lazy_walk(s, n, mut roots).len() != 0
+}
+
 /// The local the storage of the element local `local` names is rooted at: the loop's `[T]` handle
 /// an element alias names, read in this body or in the body around it that still holds the place.
 pub fn v_alias_root(s: State, local: u32) -> Option<u32> {

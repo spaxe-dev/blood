@@ -527,7 +527,7 @@ priv fn call_try_container_intrinsic(env: Env, mut s: State, origin: std.meta.Ex
             && call_discardable(env, mut s, elem, at)?
             && call_type_ok(env, mut s, elem, CallTypeRule.NoReferences, at)?
         {
-            v_settle_args(env, mut s, checked)?
+            v_settle_args(env, mut s, checked, false)?
             let Option.Some(cap_t) = v_value(env, mut s, checked[0].value)? else {
                 s.b.at = Option.None
                 return Option.Some(v_dead(mut s, out, origin))

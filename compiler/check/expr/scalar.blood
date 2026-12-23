@@ -387,7 +387,7 @@ pub fn scalar_binary(env: Env, mut s: State, r: Request, op: std.meta.BinOp, lhs
         }
         Option.None => scalar_expr_in_ctx(env, mut s, r, two, two_hint, second_peer, op_ctx)?
     }
-    v_settle_args(env, mut s, [a1, v_carg_at(m2, second, blood.Binder.View)])?
+    v_settle_args(env, mut s, [a1, v_carg_at(m2, second, blood.Binder.View)], true)?
     if !node_open(mut s, second)? { second = refine_operand(env, mut s, second, two)? }
     let (one_side, two_side): (u32, u32) = if flip { (second, first) } else { (first, second) }
     let (left, right) = widen_unsigned_pair(env, mut s, op, one_side, two_side, r.expr)?

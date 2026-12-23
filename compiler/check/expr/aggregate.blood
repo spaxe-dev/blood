@@ -761,7 +761,7 @@ pub fn agg_build(env: Env, mut s: State, r: Request, owner: Target, mut pending:
             }
             let saved = values.len()
             values.push(CArg { value: 0, access: blood.Binder.View, mark: mb.op, block: mb.block })
-            v_settle_args(env, mut s, values)?
+            v_settle_args(env, mut s, values, false)?
             values.truncate(saved)
             if source is Option.None { return v_dead(mut s, result, r.expr) }
         }

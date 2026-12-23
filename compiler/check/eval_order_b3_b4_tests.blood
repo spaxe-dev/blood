@@ -433,3 +433,51 @@ fn entry() -> u64 { let (n, _) = probe(Pair { n: 42u64 }); n }
 """
     assert check_k2_run([], scalar, "eo.entry", 200000)? == 42u64
 }
+
+test "an indexed operand is bounds checked before a later operand fails, returns or runs" {
+    let hdr = """
+namespace eo;
+struct E {}
+struct Row { n: u64 }
+struct Pair { a: u64, b: u64 }
+fn boom() -> u64 fails { E } { fail E {} }
+fn text() -> str fails { E } { fail E {} }
+fn at() -> u64 { 3u64 }
+"""
+    for body in [
+        "let r = v[at()] + boom()?; r",
+        "if v[at()] == boom()? { 1u64 } else { 2u64 }",
+        "if v[at()] < boom()? { 1u64 } else { 2u64 }",
+        "if v[at()] == { return 9u64 } { 1u64 } else { 2u64 }",
+        "if rows[at()].n == boom()? { 1u64 } else { 2u64 }",
+        "if names[at()] == text()? { 1u64 } else { 2u64 }",
+        "let t = (v[at()], boom()?); t.0",
+        "let t: [u64; 2] = [v[at()], boom()?]; t[0]",
+        "let t = Pair { a: v[at()], b: boom()? }; t.a",
+        "match (v[at()], boom()?) { (0u64, _) => 1u64, _ => 2u64 }",
+        "match (names[at()], boom()?) { (\"a\", _) => 1u64, _ => 2u64 }",
+    ] {
+        let run = "fn run(v: [u64; 2], rows: [Row; 2], names: [str; 2]) -> u64 fails { E } { ${body} }"
+        let entry = "fn entry() -> u64 { try { run([1u64, 2u64], [Row { n: 1u64 }, Row { n: 2u64 }], [\"a\", \"b\"])? } catch { E {} => 99u64 } }"
+        let trapped = try { let _ = check_k2_run([], "${hdr}${run}\n${entry}\n", "eo.entry", 200000)?; false } catch {
+            blood.eval.Trap { .. } => true
+            _ => ?
+        }
+        assert trapped
+        let fine = run.replace("at()", "1u64")
+        let want = if body.contains("return 9u64") { 9u64 } else { 99u64 }
+        assert check_k2_run([], "${hdr}${fine}\n${entry}\n", "eo.entry", 200000)? == want
+    }
+}
+
+test "an indexed operand is read before a later operand's code and stays in place without any" {
+    let fx = cp_source("fn side() -> u64 { 1u64 }\nfn f(v: [u64; 2], i: u64) -> bool { v[i] == side() }")?
+    let ops = eo_entry_ops(fx.cfg)
+    assert eo_lt(eo_first_indexed_read(fx.cfg, ops, 0u64), eo_first_slot_call(fx.cfg, ops))
+
+    // A string element is lent, not copied, so the comparison allocates nothing.
+    let lent = cp_source("fn side() -> str { \"b\" }\nfn f(v: [str; 2], i: u64) -> bool { v[i] == side() }")?
+    let lent_ops = eo_entry_ops(lent.cfg)
+    assert eo_lt(eo_first_intrinsic(lent.cfg, lent_ops, blood.intrinsics.IntrinsicId.Lend), eo_first_slot_call(lent.cfg, lent_ops))
+    assert eo_first_indexed_read(lent.cfg, lent_ops, 0u64) is Option.None
+}

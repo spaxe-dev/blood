@@ -220,22 +220,58 @@ pub fn v_local_use(mut s: State, local: u32, move path: Vec<VStep>, ty: blood.Ty
 
 /// Closes the gaps of operands checked in order (`args`, each opened by v_arg_gap): an operand whose
 /// local the code after it may write or move is read into a temp in its gap, ahead of that code, as
-/// the old lowering read it; the others stay the places they name, formed where they are consumed.
-pub fn v_settle_args(env: Env, mut s: State, args: Vec<CArg>) fails { blood.Unsupported } {
+/// the old lowering read it. So is one that indexes, when code runs after it: its bounds check comes
+/// before a later operand traps, leaves or has an effect. `reads` says the consumer only reads its
+/// operands (an operator, a match), so an indexed one that isn't a scalar is lent, not copied. The
+/// others stay the places they name, formed where they are consumed.
+pub fn v_settle_args(env: Env, mut s: State, args: Vec<CArg>, reads: bool) fails { blood.Unsupported } {
     for i in 0..args.len() {
         let Option.Some((entry, cont)) = args[i].gap else { continue }
         // A gap already closed (an earlier settle of the same operands) stays as it is.
         if !(s.b.blocks[blood.Ordinal.index(entry)].term is blood.cfg.Term.Open) { continue }
+        let since = if i + 1 < args.len() { CMark { block: args[i + 1].block, op: args[i + 1].mark } } else { v_mark(s) }
+        let n = args[i].value
+        let hit = v_lazy_hit(s, n, since)
+        let traps = !hit && v_lazy_indexes(s, n) && v_code_runs(s, args, i, since)
         let saved = s.b.at
         let span = s.b.span
         s.b.at = Option.Some(entry)
-        let since = if i + 1 < args.len() { CMark { block: args[i + 1].block, op: args[i + 1].mark } } else { v_mark(s) }
-        let hit = v_lazy_hit(s, args[i].value, since)
-        if hit { let _ = v_value(env, mut s, args[i].value)? }
+        if traps && reads && !v_small(s, n) && v_addressable(s, n) { v_settle_view(env, mut s, n)? }
+        else if hit || traps { let _ = v_value(env, mut s, n)? }
         if !s.b.is_dead() { s.b.end(blood.cfg.Term.Goto { to: cont })? }
         s.b.at = saved
         s.b.span = span
     }
+}
+
+/// Whether code checked from mark `since` on, after operand `i`, can trap, leave or be observed:
+/// anything but literals, reads of unindexed places, and the gaps the later operands opened.
+priv fn v_code_runs(s: State, args: Vec<CArg>, i: u64, since: CMark) -> bool {
+    if s.b.is_dead() { return true }
+    for k in since.op..s.b.g.ops.rows.len() {
+        let quiet = match s.b.g.ops.rows[k] {
+            blood.cfg.Op.Pure { traps, .. } => !traps
+            blood.cfg.Op.Read { site, .. } => !s.b.g.place(s.b.uses[blood.Ordinal.index(site)].place).indexes()
+            _ => false
+        }
+        if !quiet { return true }
+    }
+    let gaps: u64 = 0
+    for j in (i + 1)..args.len() { if args[j].gap is Option.Some { gaps += 2 } }
+    s.b.blocks.len() > since.block + gaps
+}
+
+/// Lends the place lazy operand `n` names into a view now, which runs its bounds checks, and leaves
+/// `n` a read through that view.
+priv fn v_settle_view(env: Env, mut s: State, n: u32) fails { blood.Unsupported } {
+    let t = v_ty(s, n)
+    let origin = v_origin(s, n)
+    let view_ty = ty(mut s, blood.TyNode.View { elem: t }, site(origin))?
+    v_at_val(mut s, n)
+    let Option.Some(temp) = v_lend(env, mut s, n, view_ty)? else { return }
+    let held = v_temp(mut s, temp, view_ty, origin)
+    let place = v_new(mut s, VShape.Project { base: held, path: [] }, t, origin)
+    s.vals[n.to_u64()].shape = VShape.Use { place, access: blood.Binder.View, copy: false }
 }
 
 /// Operand `n`, checked from mark `m`, with a gap after it when it is a place a later operand's
@@ -321,7 +357,7 @@ pub fn v_feed_lit(env: Env, mut s: State, join: JoinId, bits: u64, ty: blood.TyI
 /// A constructor over operands checked in order (each opened by v_operand): their gaps settled,
 /// then each read as a field takes it, in written order, the parts passed in layout order.
 pub fn v_make_args(env: Env, mut s: State, shape: blood.cfg.Shape, args: Vec<CArg>, order: Vec<u32>, ty: blood.TyId, origin: std.meta.Expr) -> u32 fails { blood.Unsupported } {
-    v_settle_args(env, mut s, args)?
+    v_settle_args(env, mut s, args, false)?
     v_make_vals(env, mut s, shape, [a.value for a in args], order, ty, origin)?
 }
 

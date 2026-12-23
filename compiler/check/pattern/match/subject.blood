@@ -192,7 +192,7 @@ priv fn pat_subject(env: Env, mut s: State, r: Request, scrutinee: std.meta.Expr
             columns.push(PatColumn { path: leaves[i].path.clone(), local, t: types[i], input, borrow })
         }
         pat_materialize_moves(env, mut s, values, mut holders)?
-        v_settle_args(env, mut s, values)?
+        v_settle_args(env, mut s, values, true)?
         PatSubject { t, input: PatInput.View, holders, columns }
     }
 }
