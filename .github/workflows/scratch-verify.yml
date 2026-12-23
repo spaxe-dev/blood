@@ -1,0 +1,38 @@
+name: scratch-verify
+on:
+  push:
+    branches: ['scratch/**']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: .github/release/seed.sh linux-x86_64
+      - run: |
+          sh tools/stage-bootstrap-ws.sh "$RUNNER_TEMP/ws"
+          cd "$RUNNER_TEMP/ws" && BLOOD_CPU=generic BLOOD_JOBS=3 /usr/bin/time -v blood build --dev blood.drive.main -o "$RUNNER_TEMP/blood-head"
+          gzip -1 "$RUNNER_TEMP/blood-head"
+      - uses: actions/upload-artifact@v4
+        with: { name: blood-head, path: '${{ runner.temp }}/blood-head.gz', compression-level: 0 }
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        t:
+          - compiler/check/eval_order_b3_b4_tests.blood
+          - 'compiler/check/*_tests.blood'
+          - 'compiler/own/*_tests.blood'
+          - 'compiler/drive/skill_drift_tests.blood'
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: .github/release/seed.sh linux-x86_64
+      - run: |
+          set -o pipefail
+          BLOOD_CPU=generic BLOOD_JOBS=3 /usr/bin/time -v blood test ${{ matrix.t }} 2>&1 | grep -vE '^  pass|\(depth' | tail -n 400
